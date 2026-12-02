@@ -1,0 +1,7 @@
+# Plan: Release v0.1.10 und Deploy
+
+- Annahme: Die produktive Instanz laeuft auf `ssh-sync:v0.1.5` und wird aus einem Release-Tag gebaut; v0.1.6 bis v0.1.9 wurden dort nie ausgerollt. Zwischen v0.1.5 und `main` aendert sich kein Datenbankschema (kein Diff in `internal/db`). Der naechste Tag ist `v0.1.10` auf `main` 0a99a3e (CI gruen).
+- Zwei Wege: (A) Tag `v0.1.10` auf `main`, Release-Workflow signiert, der Server baut aus dem Tag und prueft vorher die Cosign-Signatur. (B) Ohne Release den Quelltext von `main` direkt auf den Server kopieren und bauen. Ich nehme A: das ist der bisherige Weg und die Signatur belegt die Herkunft. B bleibt liegen, weil das Image dann zu keinem verifizierten Release gehoert.
+- Ablehnung: Update ohne vorherige Sicherung; Tag auf falschem Commit oder verschobener Tag; Beruehren echter Hosts oder Zugangsdaten beim Test; ein Testeintrag, der stehen bleibt.
+- Nachweis: Cosign `verify-blob` und `sha256sum -c` auf dem Server; Container healthy, `/api/health` ok; Muster-Alias (`192.168.2.*`) mit Benutzer `name@domain` wird akzeptiert (Wegwerf-Instanz aus demselben Image, danach entfernt; das alte Image lehnt dieselbe Eingabe ab); Zaehlung users, devices, hosts, identities vorher und nachher gleich.
+- Grenze: Nur Tag und Versionsangabe fuer das Release, auf dem Server nur das Verzeichnis der Instanz (Compose, Dockerfile, Quelle, Sicherung). Kein Code im Projekt, keine Agent-Installer auf anderen Rechnern, keine echten Hosts.
