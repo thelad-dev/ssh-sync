@@ -380,16 +380,28 @@ func renderConfigBlock(bundle *store.SyncBundle, identityFiles map[string]string
 	return b.String(), skipped
 }
 
+// orderedHosts stellt explizite Hosts vor Muster-Hosts (* und ?).
+// OpenSSH nimmt pro Option den ersten Wert, daher haben explizite Eintraege Vorrang.
+// Innerhalb jeder Gruppe bleiben sort_order und Alias.
 func orderedHosts(bundle *store.SyncBundle) []store.Host {
 	hosts := make([]store.Host, len(bundle.Hosts))
 	copy(hosts, bundle.Hosts)
 	sort.Slice(hosts, func(i, j int) bool {
+		pi := hostAliasIsPattern(hosts[i].Alias)
+		pj := hostAliasIsPattern(hosts[j].Alias)
+		if pi != pj {
+			return !pi
+		}
 		if hosts[i].SortOrder != hosts[j].SortOrder {
 			return hosts[i].SortOrder < hosts[j].SortOrder
 		}
 		return hosts[i].Alias < hosts[j].Alias
 	})
 	return hosts
+}
+
+func hostAliasIsPattern(alias string) bool {
+	return strings.ContainsAny(alias, "*?")
 }
 
 // identityFileOrder stellt sicher, dass eine Ausweichdatei (*.ssh-sync) nie vor

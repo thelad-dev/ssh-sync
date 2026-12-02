@@ -31,6 +31,7 @@ test: vet
 	node web/login_form_test.mjs
 	node web/auth_no_password_test.mjs
 	node web/open_account_archive_test.mjs
+	node web/config_preview_order_test.mjs
 
 run: api
 	./bin/ssh-sync-api -addr :8080 -db data/ssh-sync.db -web web

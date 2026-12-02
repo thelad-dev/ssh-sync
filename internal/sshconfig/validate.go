@@ -9,10 +9,13 @@ import (
 	"github.com/thelad-dev/ssh-sync/internal/store"
 )
 
+// aliasPattern: ein Token wie in einer OpenSSH-Host-Zeile, inklusive * und ?.
+// Leerzeichen, Anfuehrungszeichen und Steuerzeichen bleiben draussen.
+// userPattern: ein Benutzer oder genau ein name@domain, ohne zweites @.
 var (
-	aliasPattern     = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	aliasPattern     = regexp.MustCompile(`^[A-Za-z0-9._*?-]+$`)
 	hostNamePattern  = regexp.MustCompile(`^[A-Za-z0-9._:%\-\[\]]+$`)
-	userPattern      = regexp.MustCompile(`^[A-Za-z0-9._\-]+$`)
+	userPattern      = regexp.MustCompile(`^[A-Za-z0-9._-]+(?:@[A-Za-z0-9._-]+)?$`)
 	proxyJumpPattern = regexp.MustCompile(`^(?:[A-Za-z0-9._\-]+@)?[A-Za-z0-9._:%\-\[\]]+(?::[0-9]{1,5})?$`)
 )
 

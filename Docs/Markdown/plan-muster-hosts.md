@@ -1,0 +1,9 @@
+# Plan: Muster-Hosts und Benutzer name@domain
+
+- Annahme: Der OpenSSH-`Host`-Token ist das Alias-Feld, nicht `HostName`. Ein Muster-Host ist ein Alias mit `*` oder `?`. `HostName` bleibt ein konkreter Name oder ein schon erlaubtes Token wie `%h` und bekommt keine Wildcards. Der Benutzer darf leer, ein einzelnes Token oder genau `name@domain` sein. Die Datei-Reihenfolge entsteht beim Schreiben, nicht durch Umschreiben von `sort_order`, damit die bestehende Reihenfolge expliziter Hosts bleibt. Die laufende Instanz wird nicht angefasst.
+- Zwei Wege:
+  1. **Gewaehlt:** Zeichensatz von Alias um `*` und `?` erweitern, Benutzer um genau ein `@` mit beiden Seiten nicht leer. `orderedHosts` stellt explizite Hosts vor Muster-Hosts; innerhalb jeder Gruppe bleiben `sort_order` und Alias. API und Portal nutzen dieselbe Pruefung und zeigen die Felder bereits an. Die Config-Vorschau sortiert wie die geschriebene Datei.
+  2. **Gelassen:** Das Muster in `HostName` speichern und den Alias streng lassen. `HostName` ist bei OpenSSH kein Muster; jede Verbindung wuerde auf einen literalen Namen zeigen und kein Subnetz treffen. `HostName` fuer Muster optional zu machen steht nicht im Auftrag und wuerde bestehende Hosts anders behandeln.
+- Ablehnung: Leerzeichen, Zeilenumbruch oder Anfuehrungszeichen im Alias oder Benutzer (weitere Direktiven, mehrere Host-Muster). Muster vor expliziten Hosts (OpenSSH nimmt pro Option den ersten Wert). Negation `!` oder mehrere Muster in einer Zeile. Echte Namen, Domaenen oder interne Adressen in Code, Tests oder PR-Text. Import aus `~/.ssh/config` umbauen; der speichert Muster heute bewusst nicht.
+- Nachweis: `go test ./internal/sshconfig/ ./internal/api/ -count=1` und `node web/config_preview_order_test.mjs`.
+- Grenze: kein Release, keine Signierung, kein Update des laufenden Servers, kein Eingriff in ssh-profile-syncer, kein Import-Parser, keine Aenderung an `HostName`-Wildcards.

@@ -8,13 +8,27 @@ export function sortedHosts(hosts) {
   );
 }
 
+function aliasIsPattern(alias) {
+  return /[*?]/.test(String(alias ?? ''));
+}
+
+// Wie der Agent: Muster hinter expliziten Hosts, damit deren Optionen Vorrang haben.
+function configOrder(hosts) {
+  return [...hosts].sort((a, b) => {
+    const pa = aliasIsPattern(a.alias);
+    const pb = aliasIsPattern(b.alias);
+    if (pa !== pb) return pa ? 1 : -1;
+    return (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.alias).localeCompare(String(b.alias));
+  });
+}
+
 export function renderSSHConfigPreview(hosts, identities) {
   const idByID = Object.fromEntries(identities.map((i) => [i.id, i]));
   const lines = [
     '# --- BEGIN ssh-sync (managed) ---',
     '# Vorschau — identisch auf allen Clients; Keys können von mehreren Host-Blöcken referenziert werden',
   ];
-  for (const h of sortedHosts(hosts)) {
+  for (const h of configOrder(hosts)) {
     lines.push('', `Host ${h.alias}`, `  HostName ${h.host_name}`);
     if (h.port && h.port !== 22) lines.push(`  Port ${h.port}`);
     if (h.user) lines.push(`  User ${h.user}`);
