@@ -186,16 +186,16 @@
         <h2 id="host-dialog-title">Host bearbeiten</h2>
         <label>
           Alias (ssh-Name)
-          <input type="text" id="host-alias" placeholder="web" autocomplete="off" required>
+          <input type="text" id="host-alias" placeholder="web oder 10.0.0.*" autocomplete="off" required>
         </label>
         <label>
           HostName (DNS/IP)
-          <input type="text" id="host-hostname" placeholder="host.example.com" autocomplete="off" required>
+          <input type="text" id="host-hostname" placeholder="host.example oder %h" autocomplete="off" required>
         </label>
         <div class="host-form-row">
           <label>
             User
-            <input type="text" id="host-user" placeholder="optional" autocomplete="off">
+            <input type="text" id="host-user" placeholder="optional, auch name@example.org" autocomplete="off">
           </label>
           <label>
             Port
