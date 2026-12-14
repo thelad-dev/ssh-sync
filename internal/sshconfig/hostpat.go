@@ -112,9 +112,9 @@ func parseLocalHostStanzas(content string) []localHostStanza {
 // localHostPolicy entscheidet, ob ein Server-Alias im managed Block fehlen
 // oder ohne IdentityFile geschrieben werden soll.
 type localHostPolicy struct {
-	skipEntire    bool
-	omitIdentity  bool
-	skippedAlias  string // gesetzt wenn skipEntire
+	skipEntire   bool
+	omitIdentity bool
+	skippedAlias string // gesetzt wenn skipEntire
 }
 
 func policyForAlias(stanzas []localHostStanza, alias string) localHostPolicy {

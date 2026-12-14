@@ -77,4 +77,3 @@ func TestParseManifestAndAssetHash(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-

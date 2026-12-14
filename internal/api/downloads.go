@@ -21,11 +21,11 @@ type DownloadInfo struct {
 
 var downloadLabels = map[string]DownloadInfo{
 	"ssh-sync-linux-amd64":       {Label: "Linux (64-bit Intel/AMD)", OS: "linux", Arch: "amd64", Preferred: true},
-	"ssh-sync-linux-arm64":         {Label: "Linux (64-bit ARM)", OS: "linux", Arch: "arm64", Preferred: true},
-	"ssh-sync-windows-amd64.exe":   {Label: "Windows (64-bit, .exe)", OS: "windows", Arch: "amd64"},
-	"ssh-sync-windows-amd64.zip":   {Label: "Windows (64-bit, .zip)", OS: "windows", Arch: "amd64", Preferred: true, Hint: "Empfohlen für Chrome"},
-	"ssh-sync-darwin-amd64":        {Label: "macOS (Intel)", OS: "darwin", Arch: "amd64", Preferred: true},
-	"ssh-sync-darwin-arm64":        {Label: "macOS (Apple Silicon)", OS: "darwin", Arch: "arm64", Preferred: true},
+	"ssh-sync-linux-arm64":       {Label: "Linux (64-bit ARM)", OS: "linux", Arch: "arm64", Preferred: true},
+	"ssh-sync-windows-amd64.exe": {Label: "Windows (64-bit, .exe)", OS: "windows", Arch: "amd64"},
+	"ssh-sync-windows-amd64.zip": {Label: "Windows (64-bit, .zip)", OS: "windows", Arch: "amd64", Preferred: true, Hint: "Empfohlen für Chrome"},
+	"ssh-sync-darwin-amd64":      {Label: "macOS (Intel)", OS: "darwin", Arch: "amd64", Preferred: true},
+	"ssh-sync-darwin-arm64":      {Label: "macOS (Apple Silicon)", OS: "darwin", Arch: "arm64", Preferred: true},
 }
 
 // DownloadsHandler bedient /api/downloads und /downloads/{datei}.
