@@ -12,6 +12,7 @@ import (
 	"github.com/thelad-dev/ssh-sync/internal/crypto"
 	"github.com/thelad-dev/ssh-sync/internal/importlocal"
 	"github.com/thelad-dev/ssh-sync/internal/keygen"
+	"github.com/thelad-dev/ssh-sync/internal/privfile"
 )
 
 func runKeygen(cfgPath string, args []string) {
@@ -141,6 +142,10 @@ func writeLocalKeypair(dir, name string, privatePEM []byte, publicLine string) e
 	pubPath := privPath + ".pub"
 	if err := os.WriteFile(privPath, privatePEM, 0o600); err != nil {
 		return err
+	}
+	if err := privfile.Restrict(privPath); err != nil {
+		// Schluessel ist geschrieben; ohne passende Rechte ignoriert OpenSSH ihn nur.
+		fmt.Fprintf(os.Stderr, "WARNUNG: %v - OpenSSH ignoriert den Schluessel sonst\n", err)
 	}
 	return os.WriteFile(pubPath, []byte(publicLine+"\n"), 0o644)
 }

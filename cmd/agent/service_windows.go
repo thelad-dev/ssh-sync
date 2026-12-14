@@ -198,7 +198,18 @@ func serviceStatus(cfgPath string) {
 		fmt.Fprintf(os.Stderr, "Status: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Printf("Dienst %s: %s\n", windowsServiceName, status)
+	fmt.Printf("Dienst %s: %s\n", windowsServiceName, serviceStatusText(status))
+}
+
+func serviceStatusText(status service.Status) string {
+	switch status {
+	case service.StatusRunning:
+		return "laeuft"
+	case service.StatusStopped:
+		return "gestoppt"
+	default:
+		return "unbekannt"
+	}
 }
 
 func newWindowsService(cfgPath string, prg *daemonService) (service.Service, error) {

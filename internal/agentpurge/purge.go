@@ -9,6 +9,7 @@ import (
 
 	"github.com/thelad-dev/ssh-sync/internal/agentconfig"
 	"github.com/thelad-dev/ssh-sync/internal/agentservice"
+	"github.com/thelad-dev/ssh-sync/internal/privfile"
 	"github.com/thelad-dev/ssh-sync/internal/selfupdate"
 	"github.com/thelad-dev/ssh-sync/internal/sshconfig"
 )
@@ -130,15 +131,13 @@ func wipeManagedOnly(sshDir string) error {
 		if err := os.Remove(configPath); err != nil && !os.IsNotExist(err) {
 			return err
 		}
-	} else if !strings.HasSuffix(remaining, "\n") {
-		remaining += "\n"
-		if err := os.WriteFile(configPath, []byte(remaining), 0o600); err != nil {
-			return err
-		}
-	} else if err := os.WriteFile(configPath, []byte(remaining), 0o600); err != nil {
-		return err
+		return nil
 	}
-	return nil
+	if !strings.HasSuffix(remaining, "\n") {
+		remaining += "\n"
+	}
+	// Vorhandene Datei: Rechte bzw. Modus bleiben, wie sie sind.
+	return os.WriteFile(configPath, []byte(remaining), 0o600)
 }
 
 func backupManaged(sshDir, backupDir string) error {
@@ -153,7 +152,7 @@ func backupManaged(sshDir, backupDir string) error {
 		}
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(backupDir, "config.managed"), data, 0o600); err != nil {
+	if err := writePrivate(filepath.Join(backupDir, "config.managed"), data); err != nil {
 		return err
 	}
 	for _, idFile := range sshconfig.ManagedIdentityFiles(string(data)) {
@@ -169,11 +168,20 @@ func backupManaged(sshDir, backupDir string) error {
 			}
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(backupDir, base), raw, 0o600); err != nil {
+		if err := writePrivate(filepath.Join(backupDir, base), raw); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// writePrivate legt eine Purge-Sicherung an und schraenkt die Rechte ein
+// (Unix 0600, Windows nur Profilinhaber, SYSTEM, Administratoren).
+func writePrivate(path string, data []byte) error {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return err
+	}
+	return privfile.Restrict(path)
 }
 
 func expandSSHPath(sshDir, identityFile string) string {

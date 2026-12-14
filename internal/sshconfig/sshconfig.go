@@ -1,7 +1,9 @@
 package sshconfig
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -9,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thelad-dev/ssh-sync/internal/privfile"
 	"github.com/thelad-dev/ssh-sync/internal/store"
 )
 
@@ -77,6 +80,7 @@ func Apply(sshDir string, bundle *store.SyncBundle, decryptedKeys map[string][]b
 	identityFiles := map[string]string{}
 	var keyPaths []string
 	var skipped []string
+	created := map[string]bool{} // in diesem Lauf neu angelegte Dateien
 
 	for _, id := range bundle.Identities {
 		plain, ok := decryptedKeys[id.ID]
@@ -104,6 +108,7 @@ func Apply(sshDir string, bundle *store.SyncBundle, decryptedKeys map[string][]b
 			if err := writePrivateKey(decision.Path, plain); err != nil {
 				return nil, fmt.Errorf("identity %q schreiben: %w", id.Name, err)
 			}
+			created[decision.Path] = true
 		}
 		identityFiles[id.ID] = decision.Path
 		keyPaths = append(keyPaths, decision.Path)
@@ -122,9 +127,12 @@ func Apply(sshDir string, bundle *store.SyncBundle, decryptedKeys map[string][]b
 
 	configPath := result.ConfigPath
 	existing := ""
+	configExists := true
 	if data, err := os.ReadFile(configPath); err == nil {
 		existing = string(data)
-	} else if !os.IsNotExist(err) {
+	} else if os.IsNotExist(err) {
+		configExists = false
+	} else {
 		return nil, err
 	}
 	block, skippedLocal := renderConfigBlock(bundle, identityFiles, existing)
@@ -145,6 +153,9 @@ func Apply(sshDir string, bundle *store.SyncBundle, decryptedKeys map[string][]b
 			return nil, err
 		}
 		result.BackupPath = bak
+		if bak != "" {
+			created[bak] = true
+		}
 		if err := pruneConfigBackups(filepath.Dir(configPath), configBakKeep); err != nil {
 			return nil, err
 		}
@@ -154,9 +165,61 @@ func Apply(sshDir string, bundle *store.SyncBundle, decryptedKeys map[string][]b
 		if err := chmodPrivate(configPath); err != nil {
 			return nil, err
 		}
+		if !configExists {
+			created[configPath] = true
+		}
 	}
 
+	privatePaths := append(append([]string{}, keyPaths...), configPath)
+	if result.BackupPath != "" {
+		privatePaths = append(privatePaths, result.BackupPath)
+	}
+	// Auch aeltere Sicherungen (nach dem Aufraeumen) enthalten die Config.
+	if names, err := configBackupNames(sshDir); err == nil {
+		for _, name := range names {
+			privatePaths = append(privatePaths, filepath.Join(sshDir, name))
+		}
+	} else {
+		result.Warnings = append(result.Warnings, fmt.Sprintf("WARNUNG: Config-Sicherungen nicht gelistet: %v", err))
+	}
+	ensurePrivatePermissions(result, privatePaths, created, dry)
+
 	return result, nil
+}
+
+// ensurePrivate ist fuer Tests austauschbar.
+var ensurePrivate = privfile.Ensure
+
+// ensurePrivatePermissions prueft und korrigiert die Rechte der Dateien, die
+// OpenSSH als privat prueft (unter Windows; anderswo no-op). Auch unveraenderte,
+// schon vorhandene Dateien werden so beim naechsten Lauf korrigiert. Ein Fehler
+// wird Warnung und bricht den Abgleich nicht ab. Fuer in diesem Lauf neu
+// angelegte Dateien entfaellt die Plan-Zeile, ihre Rechte sind Teil des Anlegens.
+func ensurePrivatePermissions(result *WriteResult, paths []string, created map[string]bool, dry bool) {
+	seen := map[string]bool{}
+	for _, path := range paths {
+		if path == "" || seen[path] {
+			continue
+		}
+		seen[path] = true
+		changed, err := ensurePrivate(path, dry)
+		if err != nil {
+			result.Warnings = append(result.Warnings, fmt.Sprintf(
+				"WARNUNG: Rechte von %s nicht korrigiert: %v - OpenSSH ignoriert die Datei sonst", path, err,
+			))
+			continue
+		}
+		if !changed || created[path] {
+			continue
+		}
+		verb := "korrigiert"
+		if dry {
+			verb = "wuerde korrigiert"
+		}
+		result.Plans = append(result.Plans, fmt.Sprintf(
+			"rechte %s: %s (nur Profilinhaber, SYSTEM, Administratoren)", filepath.Base(path), verb,
+		))
+	}
 }
 
 type keyDecision struct {
@@ -209,6 +272,10 @@ func planPrivateKey(sshDir, basename string, serverPEM []byte) (*keyDecision, er
 		dec.Plan = fmt.Sprintf("key %s: unveraendert (gleicher Fingerabdruck %s)", basename, serverFP)
 		return dec, nil
 	}
+	if errors.Is(err, fs.ErrPermission) {
+		keepUnreadable(dec, primary, basename)
+		return dec, nil
+	}
 
 	msg := fmt.Sprintf(
 		"WARNUNG: vorhandener Private Key %s weicht ab (lokal %s, server %s) - nicht ueberschrieben",
@@ -232,6 +299,10 @@ func planPrivateKey(sshDir, basename string, serverPEM []byte) (*keyDecision, er
 		dec.Path = alternate
 		dec.Write = false
 		dec.Plan = fmt.Sprintf("key %s: Ausweichdatei %s schon passend (fp %s)", basename, filepath.Base(alternate), serverFP)
+		return dec, nil
+	}
+	if errors.Is(altErr, fs.ErrPermission) {
+		keepUnreadable(dec, alternate, basename)
 		return dec, nil
 	}
 
@@ -276,6 +347,11 @@ func planPassphraseProtectedKey(sshDir, basename, serverFP string) (*keyDecision
 		)
 		return dec, nil
 	}
+	if errors.Is(err, fs.ErrPermission) {
+		dec.SkipReason = ""
+		keepUnreadable(dec, primary, basename)
+		return dec, nil
+	}
 
 	dec.Skipped = true
 	dec.Path = ""
@@ -286,6 +362,20 @@ func planPassphraseProtectedKey(sshDir, basename, serverFP string) (*keyDecision
 		basename, fpOrErr(existingFP, err),
 	))
 	return dec, nil
+}
+
+// keepUnreadable behaelt eine vorhandene, fuer den Agent nicht lesbare Datei als
+// IdentityFile und schreibt nichts. Typisch unter Windows, wenn ein frueherer Lauf
+// mit Adminrechten die Datei auf Profilinhaber, SYSTEM und Administratoren
+// eingeschraenkt hat und der Agent jetzt ohne Erhoehung laeuft: Ein Lesefehler ist
+// dann keine Abweichung und darf keine Ausweichdatei mit dem Schluessel erzeugen.
+func keepUnreadable(dec *keyDecision, path, basename string) {
+	dec.Path = path
+	dec.Write = false
+	dec.Plan = fmt.Sprintf("key %s: unveraendert (%s nicht lesbar fuer den Agent)", basename, filepath.Base(path))
+	dec.Warnings = append(dec.Warnings, fmt.Sprintf(
+		"WARNUNG: %s nicht lesbar fuer den Agent (Zugriff verweigert) - unveraendert gelassen", path,
+	))
 }
 
 func fpOrErr(fp string, err error) string {
@@ -303,11 +393,13 @@ func writePrivateKey(path string, data []byte) error {
 	return chmodPrivate(path)
 }
 
+// chmodPrivate setzt unter Unix 0600 wie bisher. Unter Windows uebernimmt
+// ensurePrivatePermissions am Ende von Apply, damit ein Rechtefehler nur warnt.
 func chmodPrivate(path string) error {
 	if runtime.GOOS == "windows" {
 		return nil
 	}
-	return os.Chmod(path, 0o600)
+	return privfile.Restrict(path)
 }
 
 // renderConfigBlock baut den managed Block. Hosts, die lokal schon definiert sind
@@ -468,10 +560,11 @@ func writeTimestampedConfigBackup(configPath, content string) (string, error) {
 	return bak, nil
 }
 
-func pruneConfigBackups(sshDir string, keep int) error {
+// configBackupNames listet die zeitgestempelten Config-Sicherungen, aelteste zuerst.
+func configBackupNames(sshDir string) ([]string, error) {
 	entries, err := os.ReadDir(sshDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var names []string
 	for _, e := range entries {
@@ -483,6 +576,14 @@ func pruneConfigBackups(sshDir string, keep int) error {
 		}
 	}
 	sort.Strings(names)
+	return names, nil
+}
+
+func pruneConfigBackups(sshDir string, keep int) error {
+	names, err := configBackupNames(sshDir)
+	if err != nil {
+		return err
+	}
 	if len(names) <= keep {
 		return nil
 	}
