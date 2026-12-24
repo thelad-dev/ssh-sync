@@ -17,11 +17,11 @@ Full license texts are in each package `LICENSE` file. See also `web/vendor/VEND
 
 | Module | Version | License |
 |--------|---------|---------|
-| github.com/golang-jwt/jwt/v5 | v5.2.2 | MIT |
+| github.com/golang-jwt/jwt/v5 | v5.3.1 | MIT |
 | github.com/kardianos/service | v1.2.2 | Zlib |
 | github.com/mattn/go-sqlite3 | v1.14.53 | MIT |
 | github.com/zalando/go-keyring | v0.2.6 | MIT |
-| golang.org/x/crypto | v0.59.0 | BSD-3-Clause |
+| golang.org/x/crypto | v0.60.0 | BSD-3-Clause |
 | golang.org/x/term | v0.48.0 | BSD-3-Clause |
 
 ## Go module dependencies (indirect, selected)
