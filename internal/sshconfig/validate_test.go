@@ -34,6 +34,12 @@ func TestValidateHostFieldsRejectsInjection(t *testing.T) {
 		{"user double at", "db", "db.example", "name@@example.org", "", ""},
 		{"user leading at", "db", "db.example", "@example.org", "", ""},
 		{"user trailing at", "db", "db.example", "name@", "", ""},
+		{"user leading backslash", "db", "db.example", `\deploy`, "", ""},
+		{"user trailing backslash", "db", "db.example", `EXAMPLE\`, "", ""},
+		{"user triple backslash", "db", "db.example", `EXAMPLE\\\deploy`, "", ""},
+		{"user two domains", "db", "db.example", `EXAMPLE\SUB\deploy`, "", ""},
+		{"user backslash and at", "db", "db.example", `EXAMPLE\deploy@example.org`, "", ""},
+		{"user backslash quote", "db", "db.example", `EXAMPLE\"deploy`, "", ""},
 		{"include extra", "db", "db.example", "", "", "Include /etc/ssh/ssh_config"},
 		{"localcommand", "db", "db.example", "", "", "LocalCommand touch /tmp/x"},
 		{"bad proxyjump", "db", "db.example", "", "jump; rm -rf /", ""},
@@ -63,6 +69,8 @@ func TestValidateHostFieldsAllowsPatternAndDomainUser(t *testing.T) {
 		{"10.0.?.5", "%h", "deploy"},
 		{"*", "%h", ""},
 		{"db", "db.example", "deploy"},
+		{"db", "db.example", `EXAMPLE\deploy`},
+		{"db", "db.example", `EXAMPLE\\deploy`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.alias+" "+tc.user, func(t *testing.T) {
@@ -82,7 +90,7 @@ func TestRenderConfigBlockPatternsFollowExplicitHosts(t *testing.T) {
 			{Alias: "db.example", HostName: "db.example", User: "admin", SortOrder: 2},
 		},
 	}
-	block, skipped := renderConfigBlock(bundle, nil, "")
+	block, skipped, _ := renderConfigBlock(bundle, nil, "")
 	if len(skipped) != 0 {
 		t.Fatalf("nichts uebersprungen erwartet: %v", skipped)
 	}
@@ -144,7 +152,7 @@ func TestRenderConfigBlockDropsHostileHosts(t *testing.T) {
 		},
 	}
 	identityFiles := map[string]string{id: "/tmp/id_ed25519"}
-	block, _ := renderConfigBlock(bundle, identityFiles, "")
+	block, _, _ := renderConfigBlock(bundle, identityFiles, "")
 
 	if strings.Contains(strings.ToLower(block), "proxycommand") {
 		t.Fatalf("ProxyCommand darf nicht geschrieben werden:\n%s", block)

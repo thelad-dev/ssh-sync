@@ -36,6 +36,7 @@ type ApplyOptions struct {
 }
 
 type WriteResult struct {
+	Hosts             int // Hosts im managed Block (im Trockenlauf geplant)
 	ConfigPath        string
 	KeyPaths          []string
 	BackupPath        string // letzte zeitgestempelte Sicherung, falls geschrieben
@@ -135,7 +136,11 @@ func Apply(sshDir string, bundle *store.SyncBundle, decryptedKeys map[string][]b
 	} else {
 		return nil, err
 	}
-	block, skippedLocal := renderConfigBlock(bundle, identityFiles, existing)
+	block, skippedLocal, rejected := renderConfigBlock(bundle, identityFiles, existing)
+	result.Hosts = len(bundle.Hosts) - len(skippedLocal) - len(rejected)
+	for _, r := range rejected {
+		result.Warnings = append(result.Warnings, "WARNUNG: "+r)
+	}
 	if len(skippedLocal) > 0 {
 		result.Plans = append(result.Plans, "lokal definiert, uebersprungen: "+strings.Join(skippedLocal, ", "))
 	}
@@ -404,21 +409,22 @@ func chmodPrivate(path string) error {
 
 // renderConfigBlock baut den managed Block. Hosts, die lokal schon definiert sind
 // (ausserhalb der Marker), entfallen; bei lokalem Host * mit IdentityFile entfallen
-// nur IdentityFile/IdentitiesOnly. skipped listet die vollstaendig ausgelassenen Aliase.
-func renderConfigBlock(bundle *store.SyncBundle, identityFiles map[string]string, existingConfig string) (string, []string) {
+// nur IdentityFile/IdentitiesOnly. skipped listet die vollstaendig ausgelassenen Aliase,
+// rejected je ungueltigem Host eine Meldung mit Alias und Grund.
+func renderConfigBlock(bundle *store.SyncBundle, identityFiles map[string]string, existingConfig string) (block string, skipped, rejected []string) {
 	stanzas := parseLocalHostStanzas(stripManagedBlock(existingConfig))
 	hostOrder := orderedHosts(bundle)
-	var skipped []string
 	var b strings.Builder
 	b.WriteString(managedBegin)
 	b.WriteString("\n")
 	b.WriteString("# Nicht manuell bearbeiten - wird vom ssh-sync Agent ueberschrieben.\n")
 	for _, h := range hostOrder {
-		if err := ValidateHost(h); err != nil {
-			continue
-		}
 		extra, err := NormalizeExtra(h.Extra)
+		if err == nil {
+			err = ValidateHost(h)
+		}
 		if err != nil {
+			rejected = append(rejected, fmt.Sprintf("Host %q nicht geschrieben: %v", h.Alias, err))
 			continue
 		}
 		pol := policyForAlias(stanzas, h.Alias)
@@ -437,7 +443,7 @@ func renderConfigBlock(bundle *store.SyncBundle, identityFiles map[string]string
 		}
 		if h.User != "" {
 			b.WriteString("  User ")
-			b.WriteString(h.User)
+			b.WriteString(configUser(h.User))
 			b.WriteString("\n")
 		}
 		if !pol.omitIdentity {
@@ -469,7 +475,13 @@ func renderConfigBlock(bundle *store.SyncBundle, identityFiles map[string]string
 	}
 	b.WriteString(managedEnd)
 	b.WriteString("\n")
-	return b.String(), skipped
+	return b.String(), skipped, rejected
+}
+
+// configUser schreibt DOMAENE\\name mit einem Backslash. Den laesst OpenSSH vor einem
+// gewoehnlichen Zeichen stehen; \\ loesen nur neuere Fassungen auf.
+func configUser(user string) string {
+	return strings.ReplaceAll(user, `\\`, `\`)
 }
 
 // orderedHosts stellt explizite Hosts vor Muster-Hosts (* und ?).
