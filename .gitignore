@@ -8,7 +8,7 @@ bin/
 downloads/ssh-sync-*
 downloads/*.zip
 downloads/manifest.json
-downloads/manifest.sig
+downloads/v*/
 .env
 .DS_Store
 *.pem
