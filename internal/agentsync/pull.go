@@ -66,7 +66,7 @@ func Pull(cfg *agentconfig.Config, master string, opts PullOptions) (*PullResult
 	}
 
 	return &PullResult{
-		Hosts:             len(bundle.Hosts),
+		Hosts:             applied.Hosts,
 		Keys:              len(applied.KeyPaths),
 		Config:            applied.ConfigPath,
 		ConfigBackup:      applied.BackupPath,

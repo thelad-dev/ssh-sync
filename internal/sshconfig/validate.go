@@ -11,11 +11,12 @@ import (
 
 // aliasPattern: ein Token wie in einer OpenSSH-Host-Zeile, inklusive * und ?.
 // Leerzeichen, Anfuehrungszeichen und Steuerzeichen bleiben draussen.
-// userPattern: ein Benutzer oder genau ein name@domain, ohne zweites @.
+// userPattern: ein Benutzer, genau ein name@domain oder DOMAENE\name (der Backslash
+// auch verdoppelt wie in einer ssh_config, siehe configUser).
 var (
 	aliasPattern     = regexp.MustCompile(`^[A-Za-z0-9._*?-]+$`)
 	hostNamePattern  = regexp.MustCompile(`^[A-Za-z0-9._:%\-\[\]]+$`)
-	userPattern      = regexp.MustCompile(`^[A-Za-z0-9._-]+(?:@[A-Za-z0-9._-]+)?$`)
+	userPattern      = regexp.MustCompile(`^[A-Za-z0-9._-]+(?:(?:@|\\{1,2})[A-Za-z0-9._-]+)?$`)
 	proxyJumpPattern = regexp.MustCompile(`^(?:[A-Za-z0-9._\-]+@)?[A-Za-z0-9._:%\-\[\]]+(?::[0-9]{1,5})?$`)
 )
 
@@ -136,7 +137,7 @@ func NormalizeExtra(extra string) (string, error) {
 		}
 		lower := strings.ToLower(key)
 		if forbiddenExtraDirectives[lower] || !allowedExtraDirectives[lower] {
-			return "", fmt.Errorf("extra Direktive nicht erlaubt: %s", key)
+			return "", fmt.Errorf("extra Direktive nicht erlaubt: %q", key)
 		}
 		if err := rejectControlChars("extra-value", val); err != nil {
 			return "", err
