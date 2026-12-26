@@ -49,11 +49,10 @@ func startPlatform() (Result, error) {
 	return Result{Method: "systemd user (" + systemdUnit + ")", Changed: true}, nil
 }
 
+// systemdActiveState liest nur die Ausgabe: für jeden Zustand ausser "active" endet
+// "systemctl is-active" mit einem Fehlercode, nennt den Zustand aber trotzdem.
 func systemdActiveState() string {
-	out, err := exec.Command("systemctl", "--user", "is-active", systemdUnit).Output()
-	if err != nil {
-		return ""
-	}
+	out, _ := exec.Command("systemctl", "--user", "is-active", systemdUnit).Output()
 	return strings.TrimSpace(string(out))
 }
 
