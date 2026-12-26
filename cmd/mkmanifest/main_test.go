@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/thelad-dev/ssh-sync/internal/releaseverify"
 )
 
 func TestPlatformFromFilename(t *testing.T) {
@@ -93,5 +95,42 @@ func TestWriteManifestRequiresBinaries(t *testing.T) {
 	dir := t.TempDir()
 	if err := writeManifest(dir, "1.0.0", "", "2026-11-22T12:00:00Z"); err == nil {
 		t.Fatal("expected error without binaries")
+	}
+}
+
+// ssh-sync update liest das Manifest mit releaseverify. Weichen die Feldnamen ab,
+// lehnt der Client jedes Release ab, obwohl die Signatur stimmt.
+func TestWriteManifestIsReadableByClient(t *testing.T) {
+	dir := t.TempDir()
+	names := []string{"ssh-sync-linux-amd64", "ssh-sync-windows-amd64.exe"}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("inhalt "+name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writeManifest(dir, "1.2.3", "", "2026-11-22T12:00:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, releaseverify.ManifestName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := releaseverify.ParseManifest(data)
+	if err != nil {
+		t.Fatalf("Client lehnt das Manifest ab: %v", err)
+	}
+	if err := releaseverify.CheckUpgrade(m, "1.2.2", false); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if err := releaseverify.VerifyAssetHash(m, name, filepath.Join(dir, name)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, names[1]), []byte("verändert"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := releaseverify.VerifyAssetHash(m, names[1], filepath.Join(dir, names[1])); err == nil {
+		t.Error("veränderte Datei wurde angenommen")
 	}
 }
