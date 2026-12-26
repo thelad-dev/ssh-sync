@@ -93,6 +93,9 @@ func stopAgentServiceForUpdate() bool {
 	res, err := agentservice.Stop()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Dienst stoppen fehlgeschlagen: %v\n", err)
+		if res.Changed {
+			restoreAgentService()
+		}
 		os.Exit(1)
 	}
 	if res.Changed {
@@ -113,6 +116,8 @@ func restoreAgentService() {
 		if res, err = agentservice.Start(); err == nil {
 			if res.Changed {
 				fmt.Printf("Dienst wieder gestartet (%s)\n", res.Method)
+			} else {
+				fmt.Fprintln(os.Stderr, "Dienst läuft nicht, bitte von Hand starten: ssh-sync daemon")
 			}
 			return
 		}

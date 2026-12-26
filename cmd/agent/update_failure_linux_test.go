@@ -18,7 +18,7 @@ echo "$2" >> "$FAKE_DIR/log"
 read -r state < "$FAKE_DIR/state"
 case "$2" in
   is-active) echo "$state"; [ "$state" = active ] ;;
-  stop) echo inactive > "$FAKE_DIR/state" ;;
+  stop) echo inactive > "$FAKE_DIR/state"; [ -z "$FAKE_STOP_FAILS" ] ;;
   restart) echo active > "$FAKE_DIR/state" ;;
 esac
 `
@@ -30,12 +30,16 @@ func TestFailedUpdateRestoresService(t *testing.T) {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 
-	for _, tc := range []struct{ before, args, after string }{
-		{before: "active", after: "active"},
-		{before: "inactive", after: "inactive"},
-		{before: "active", args: "--no-restart", after: "active"},
+	for _, tc := range []struct {
+		name, before, args, after, stopFails string
+		hits                                 int32
+	}{
+		{name: "läuft", before: "active", after: "active", hits: 1},
+		{name: "lief nicht", before: "inactive", after: "inactive", hits: 1},
+		{name: "no-restart", before: "active", args: "--no-restart", after: "active", hits: 1},
+		{name: "Stopp meldet Fehler", before: "active", after: "active", stopFails: "1"},
 	} {
-		t.Run(strings.TrimSpace(tc.before+" "+tc.args), func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			var hits atomic.Int32
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/downloads/manifest.json" {
@@ -53,14 +57,14 @@ func TestFailedUpdateRestoresService(t *testing.T) {
 			}
 
 			args := append([]string{"update"}, strings.Fields(tc.args)...)
-			cmd := exec.Command(exe, append(args, "--server", srv.URL)...)
-			cmd.Env = []string{"HOME=" + home, "PATH=" + fake, "FAKE_DIR=" + fake}
+			cmd := exec.Command(exe, append(args, "--server", srv.URL, "--dest", exe)...)
+			cmd.Env = []string{"HOME=" + home, "PATH=" + fake, "FAKE_DIR=" + fake, "FAKE_STOP_FAILS=" + tc.stopFails}
 			out, err := cmd.CombinedOutput()
 			if err == nil {
 				t.Fatalf("Update gegen 404 meldet Erfolg:\n%s", out)
 			}
-			if hits.Load() != 1 {
-				t.Errorf("Manifest %d-mal angefragt, erwartet 1:\n%s", hits.Load(), out)
+			if hits.Load() != tc.hits {
+				t.Errorf("Manifest %d-mal angefragt, erwartet %d:\n%s", hits.Load(), tc.hits, out)
 			}
 			state, _ := os.ReadFile(filepath.Join(fake, "state"))
 			calls, _ := os.ReadFile(filepath.Join(fake, "log"))
