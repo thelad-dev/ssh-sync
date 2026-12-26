@@ -32,7 +32,18 @@ Im GitHub-UI den Draft-Release oeffnen:
 
 Erst nach erfolgreicher Pruefung den Draft im UI auf "Publish release" setzen. Kein Force-Push am Tag.
 
-## 5. Update-Test auf einem Client
+## 5. Release-Dateien im Portal bereitstellen
+
+`ssh-sync update` lädt Manifest, Sigstore-Bundle und Binary vom Portal. Die Binaries im selbst gebauten Image passen nicht zu den Hashes im signierten Manifest. Deshalb die Dateien des Releases auf dem Server ablegen, dort mit Cosign und `sha256sum -c SHA256SUMS` prüfen und nur lesend einhängen:
+
+```yaml
+    volumes:
+      - ./downloads/v0.1.0:/app/downloads:ro
+```
+
+Der Ordner muss zum ausgerollten Release gehören und für den Benutzer des Containers lesbar sein. Das Portal gibt daraus nur die Binaries, `manifest.json` und `manifest.json.sigstore.json` aus.
+
+## 6. Update-Test auf einem Client
 
 1. Agent mit aelterer Version installieren (oder Portal-Downloads bzw. GitHub-Release nutzen).
 2. `ssh-sync update` ausfuehren.

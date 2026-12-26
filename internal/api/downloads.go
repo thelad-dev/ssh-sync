@@ -48,7 +48,7 @@ func DownloadsHandler(dir string) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		if name == "manifest.json" || name == "manifest.sig" {
+		if name == "manifest.json" || name == "manifest.json.sigstore.json" {
 			serveDownloadFile(w, r, dir, name)
 			return
 		}
@@ -82,10 +82,8 @@ func serveDownloadFile(w http.ResponseWriter, r *http.Request, dir, name string)
 
 func contentTypeFor(name string) string {
 	switch {
-	case name == "manifest.json":
+	case strings.HasSuffix(name, ".json"):
 		return "application/json"
-	case name == "manifest.sig":
-		return "application/octet-stream"
 	case strings.HasSuffix(name, ".zip"):
 		return "application/zip"
 	case strings.HasSuffix(name, ".exe"):
