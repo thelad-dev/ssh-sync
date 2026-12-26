@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"time"
 
 	"github.com/thelad-dev/ssh-sync/internal/agentconfig"
 	"github.com/thelad-dev/ssh-sync/internal/agentservice"
@@ -23,11 +24,24 @@ func runUpdate(cfgPath string, args []string) {
 	accessSecret := fs.String("access-client-secret", "", "Cloudflare Access Service Token Secret")
 	_ = fs.Parse(args)
 
+	stopped := false
 	if !*noRestart {
-		stopAgentServiceForUpdate()
+		stopped = stopAgentServiceForUpdate()
+	}
+	// Nach einem Fehlschlag läuft der Dienst wieder, wenn dieser Lauf ihn gestoppt hat.
+	fail := func(code int) {
+		if stopped {
+			restoreAgentService()
+		}
+		os.Exit(code)
 	}
 
-	maybeReexecUpdate(*dest, args)
+	if ran, code := maybeReexecUpdate(*dest, args); ran {
+		if code != 0 {
+			fail(code)
+		}
+		os.Exit(0)
+	}
 
 	serverURL := *server
 	if serverURL == "" {
@@ -40,7 +54,7 @@ func runUpdate(cfgPath string, args []string) {
 	}
 	if serverURL == "" {
 		fmt.Fprintln(os.Stderr, "Server-URL fehlt  -  config.json, SSH_SYNC_URL oder --server setzen")
-		os.Exit(1)
+		fail(1)
 	}
 
 	api := client.New(serverURL, "")
@@ -65,7 +79,7 @@ func runUpdate(cfgPath string, args []string) {
 			fmt.Fprintln(os.Stderr, "Tipp: ssh-sync update --no-restart")
 			fmt.Fprintln(os.Stderr, "      cp ~/.local/bin/ssh-sync /tmp/ssh-sync && /tmp/ssh-sync update")
 		}
-		os.Exit(1)
+		fail(1)
 	}
 
 	fmt.Printf("Aktualisiert: %s → %s (%d Bytes, Version %s)\n", result.Asset, result.DestPath, result.Bytes, result.Version)
@@ -75,7 +89,7 @@ func runUpdate(cfgPath string, args []string) {
 	}
 }
 
-func stopAgentServiceForUpdate() {
+func stopAgentServiceForUpdate() bool {
 	res, err := agentservice.Stop()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Dienst stoppen fehlgeschlagen: %v\n", err)
@@ -84,6 +98,26 @@ func stopAgentServiceForUpdate() {
 	if res.Changed {
 		fmt.Printf("Dienst gestoppt (%s)\n", res.Method)
 	}
+	return res.Changed
+}
+
+// restoreAgentService versucht es mehrmals: unter Windows kehrt "sc stop" zurück,
+// bevor der Dienst wirklich steht, und ein sofortiges "sc start" scheitert dann.
+func restoreAgentService() {
+	var err error
+	for i := 0; i < 15; i++ {
+		if i > 0 {
+			time.Sleep(time.Second)
+		}
+		var res agentservice.Result
+		if res, err = agentservice.Start(); err == nil {
+			if res.Changed {
+				fmt.Printf("Dienst wieder gestartet (%s)\n", res.Method)
+			}
+			return
+		}
+	}
+	fmt.Fprintf(os.Stderr, "Dienst läuft nicht, bitte von Hand starten: %v\n", err)
 }
 
 func startAgentServiceForUpdate() {
