@@ -49,7 +49,7 @@ type manifest struct {
 	Version    string     `json:"version"`
 	MinVersion string     `json:"min_version"`
 	Timestamp  string     `json:"timestamp"`
-	Artifacts  []artifact `json:"artifacts"`
+	Artifacts  []artifact `json:"assets"` // Feldname wie in releaseverify.Manifest
 }
 
 func main() {

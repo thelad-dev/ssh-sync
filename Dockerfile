@@ -16,7 +16,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends zip && \
 RUN CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -mod=readonly -ldflags "-X github.com/thelad-dev/ssh-sync/internal/version.Agent=${AGENT_VERSION}" -o /out/downloads/ssh-sync-darwin-amd64 ./cmd/agent && \
     CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -mod=readonly -ldflags "-X github.com/thelad-dev/ssh-sync/internal/version.Agent=${AGENT_VERSION}" -o /out/downloads/ssh-sync-darwin-arm64 ./cmd/agent
 # Release-Signierung fuer Produktion laeuft keyless ueber GitHub Actions (Sigstore).
-# Lokale Image-Downloads sind unsigniert; Installer und ssh-sync update nutzen GitHub-Releases.
+# Lokale Image-Downloads sind unsigniert; Installer nutzen GitHub-Releases. Für ssh-sync update
+# die geprüften Release-Dateien nach /app/downloads einhängen (docs/release.md, Abschnitt 5).
 
 FROM debian:bookworm-slim@sha256:c67e92c8099ba22853ab4cfda7cfb494d253d6012ca82dee98ba8976772af018
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* \
