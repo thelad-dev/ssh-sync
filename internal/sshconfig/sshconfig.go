@@ -467,6 +467,11 @@ func renderConfigBlock(bundle *store.SyncBundle, identityFiles map[string]string
 		}
 		if extra != "" {
 			for _, line := range strings.Split(extra, "\n") {
+				// OpenSSH vor 8.5 kennt nur den alten Namen und verwirft sonst die ganze
+				// Config, neuere Fassungen nehmen ihn als Alias.
+				if val, ok := strings.CutPrefix(line, pubkeyAcceptedAlgorithms+" "); ok {
+					line = "PubkeyAcceptedKeyTypes " + val
+				}
 				b.WriteString("  ")
 				b.WriteString(line)
 				b.WriteString("\n")
