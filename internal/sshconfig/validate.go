@@ -31,6 +31,23 @@ var allowedExtraDirectives = map[string]bool{
 	"remoteforward":       true,
 	"dynamicforward":      true,
 	"forwardagent":        true,
+
+	"pubkeyacceptedalgorithms": true,
+}
+
+const pubkeyAcceptedAlgorithms = "PubkeyAcceptedAlgorithms"
+
+// Ein Name, den das lokale OpenSSH nicht kennt, macht die ganze Config unbrauchbar.
+// Deshalb nur Namen, die jede Fassung kennt: ohne ssh-dss (in OpenSSH 10 entfernt)
+// und sk-* (fehlt in Builds ohne Security-Key-Unterstuetzung).
+var allowedPubkeyAlgorithms = map[string]bool{
+	"ssh-ed25519":         true,
+	"ecdsa-sha2-nistp256": true,
+	"ecdsa-sha2-nistp384": true,
+	"ecdsa-sha2-nistp521": true,
+	"rsa-sha2-256":        true,
+	"rsa-sha2-512":        true,
+	"ssh-rsa":             true,
 }
 
 var forbiddenExtraDirectives = map[string]bool{
@@ -152,9 +169,29 @@ func NormalizeExtra(extra string) (string, error) {
 			}
 			val = "no"
 		}
+		if lower == "pubkeyacceptedalgorithms" {
+			if !validPubkeyAlgorithms(val) {
+				return "", fmt.Errorf("%s: Wert nicht erlaubt: %q", pubkeyAcceptedAlgorithms, val)
+			}
+			key = pubkeyAcceptedAlgorithms
+		}
 		out = append(out, key+" "+val)
 	}
 	return strings.Join(out, "\n"), nil
+}
+
+// validPubkeyAlgorithms erlaubt bekannte Namen, mit Komma getrennt, davor hoechstens
+// ein +, - oder ^ fuer die ganze Liste. ^ kennt OpenSSH 7.9 noch nicht, - fehlt in 7.4.
+func validPubkeyAlgorithms(val string) bool {
+	if val != "" && strings.ContainsRune("+-^", rune(val[0])) {
+		val = val[1:]
+	}
+	for _, name := range strings.Split(val, ",") {
+		if !allowedPubkeyAlgorithms[name] {
+			return false
+		}
+	}
+	return true
 }
 
 func rejectControlChars(field, value string) error {
