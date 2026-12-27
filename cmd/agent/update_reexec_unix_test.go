@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -39,5 +40,12 @@ func TestReexecUpdateUsesExclusiveTempFile(t *testing.T) {
 	_, err = os.OpenFile(filepath.Join(td, "ssh-sync-update-runner"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
 	if err == nil {
 		t.Fatal("expected O_EXCL collision")
+	}
+}
+
+func TestReexecArgsNameCommandAndTarget(t *testing.T) {
+	got := strings.Join(reexecArgs("/opt/bin/ssh-sync", []string{"--no-restart"}), " ")
+	if want := "update --dest /opt/bin/ssh-sync --no-restart"; got != want {
+		t.Fatalf("got %q want %q", got, want)
 	}
 }

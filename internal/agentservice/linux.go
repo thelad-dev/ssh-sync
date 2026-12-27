@@ -23,20 +23,22 @@ func stopPlatform() (Result, error) {
 
 	state := systemdActiveState()
 	switch state {
-	case "inactive", "failed", "":
+	case "inactive", "failed", "unknown", "":
 		if killed := pkillDaemon(); killed {
 			return Result{Method: "Prozess-Signal", Changed: true}, nil
 		}
 		return Result{Method: "systemd user", Changed: false}, nil
 	}
 
+	// Auch bei einem Fehler kann der Stopp gewirkt haben, der Aufrufer muss das wissen.
+	stopped := Result{Method: "systemd user (" + systemdUnit + ")", Changed: true}
 	if err := exec.Command("systemctl", "--user", "stop", systemdUnit).Run(); err != nil {
-		return Result{}, fmt.Errorf("systemctl --user stop %s: %w", systemdUnit, err)
+		return stopped, fmt.Errorf("systemctl --user stop %s: %w", systemdUnit, err)
 	}
 	if err := waitSystemdState("inactive", "failed"); err != nil {
-		return Result{}, err
+		return stopped, err
 	}
-	return Result{Method: "systemd user (" + systemdUnit + ")", Changed: true}, nil
+	return stopped, nil
 }
 
 func startPlatform() (Result, error) {
@@ -49,11 +51,10 @@ func startPlatform() (Result, error) {
 	return Result{Method: "systemd user (" + systemdUnit + ")", Changed: true}, nil
 }
 
+// systemdActiveState liest nur die Ausgabe: für jeden Zustand ausser "active" endet
+// "systemctl is-active" mit einem Fehlercode, nennt den Zustand aber trotzdem.
 func systemdActiveState() string {
-	out, err := exec.Command("systemctl", "--user", "is-active", systemdUnit).Output()
-	if err != nil {
-		return ""
-	}
+	out, _ := exec.Command("systemctl", "--user", "is-active", systemdUnit).Output()
 	return strings.TrimSpace(string(out))
 }
 

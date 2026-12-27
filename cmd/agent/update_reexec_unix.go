@@ -65,7 +65,7 @@ func reexecUpdateFromTemp(destFlag string, updateArgs []string) (ran bool, exitC
 		return false, 0, err
 	}
 
-	cmd := exec.Command(tmpPath, updateArgs...)
+	cmd := exec.Command(tmpPath, reexecArgs(dest, updateArgs)...)
 	cmd.Env = append(os.Environ(), updateReexecEnv+"=1")
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
@@ -80,13 +80,17 @@ func reexecUpdateFromTemp(destFlag string, updateArgs []string) (ran bool, exitC
 	return true, 0, nil
 }
 
-func maybeReexecUpdate(destFlag string, updateArgs []string) {
+// reexecArgs nennt der Kopie das Ziel ausdrücklich: aus dem Temp-Ordner heraus findet
+// sie eine Installation ausserhalb von PATH und ~/.local/bin nicht wieder.
+func reexecArgs(dest string, updateArgs []string) []string {
+	return append([]string{"update", "--dest", dest}, updateArgs...)
+}
+
+func maybeReexecUpdate(destFlag string, updateArgs []string) (ran bool, exitCode int) {
 	ran, code, err := reexecUpdateFromTemp(destFlag, updateArgs)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Update-Reexec fehlgeschlagen: %v\n", err)
-		return
+		return false, 0
 	}
-	if ran {
-		os.Exit(code)
-	}
+	return ran, code
 }

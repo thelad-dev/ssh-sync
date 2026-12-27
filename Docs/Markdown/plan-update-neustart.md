@@ -1,0 +1,7 @@
+# Plan: ssh-sync update unter Linux/macOS und Dienst nach Fehlschlag
+
+- Annahme: Unter Linux und macOS startet sich `update` aus einer Temp-Kopie neu, übergibt dabei aber nur die Argumente hinter `update`. Die Kopie kennt den Befehl dann nicht und bricht ab. Zu diesem Zeitpunkt ist der Dienst schon gestoppt und bleibt es, ebenso nach jedem anderen gescheiterten Update, auch unter Windows. Unter Linux kommt ein laufender Dienst gar nicht erst so weit: `systemctl is-active` endet für `inactive` mit Code 3, der Agent verwirft deshalb die Ausgabe, wartet 15 Sekunden und bricht ab.
+- Zwei Wege: (A) Den Neustart mit `update --dest <Ziel>` aufrufen und nach einem Fehlschlag den Dienst wieder starten, wenn dieser Lauf ihn gestoppt hat; den Zustand aus der Ausgabe von `is-active` lesen. (B) Den Dienst erst direkt vor dem Austausch stoppen. Ich nehme A: B müsste das Stoppen in `internal/selfupdate` verlagern und schützt trotzdem nicht vor einem Fehler beim Austausch.
+- Ablehnung: einen Dienst starten, der vorher nicht lief; die Prüfung von Signatur und Hash anfassen; ein Test, der den echten Dienst des Rechners stoppt.
+- Nachweis: Test mit dem gebauten Programm, einem Portal mit 404 und einem nachgestellten `systemctl` in eigenem PATH, vorher rot, nachher grün. Windows nur gebaut und mit `go vet` geprüft.
+- Grenze: `internal/selfupdate` und `internal/releaseverify` bleiben unverändert, in `internal/agentservice` nur die Zustandsabfrage unter Linux.
