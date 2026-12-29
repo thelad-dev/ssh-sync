@@ -34,6 +34,7 @@ jobs:
           node web/login_form_test.mjs
           node web/auth_no_password_test.mjs
           node web/open_account_archive_test.mjs
+          node web/device_commands_test.mjs
 
   windows-privfile:
     runs-on: windows-latest

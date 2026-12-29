@@ -557,7 +557,7 @@ function buildDeviceConfig(device, bootstrap) {
 
 function buildDeviceCommands() {
   return `mkdir -p ~/.config/ssh-sync
-# Config oben nach ~/.config/ssh-sync/config.json
+nano ~/.config/ssh-sync/config.json
 ssh-sync unlock
 systemctl --user enable --now ssh-sync`;
 }
