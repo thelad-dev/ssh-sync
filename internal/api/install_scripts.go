@@ -405,9 +405,72 @@ if ! mv "$BIN" "$DEST"; then
   exit 1
 fi
 
-if ! echo "$PATH" | tr ':' '\n' | grep -qx "$INSTALL_DIR"; then
-  echo "-> Hinweis: $INSTALL_DIR ist nicht in PATH"
-fi
+# Haengt die PATH-Zeile an eine Startdatei an. ">>" folgt Symlinks und laesst
+# vorhandenen Inhalt stehen; steht die Zeile schon drin, passiert nichts.
+add_path_line() {
+  if grep -qxF -e "$PATH_LINE" "$1" 2>/dev/null; then
+    return 0
+  fi
+  if { printf '\n# ssh-sync\n%%s\n' "$PATH_LINE" >>"$1"; } 2>/dev/null; then
+    echo "-> PATH eingetragen: $1"
+  else
+    PATH_SAVED=0
+    echo "-> Hinweis: $1 nicht beschreibbar, dort von Hand eintragen:" >&2
+    printf '     %%s\n' "$PATH_LINE" >&2
+  fi
+}
+
+setup_path() {
+  # Login-Shell: bash liest nur die erste lesbare dieser Dateien. Fehlen alle,
+  # entsteht .profile; eine neue .bash_profile wuerde .profile verdecken.
+  login_file="$HOME/.profile"
+  for f in "$HOME/.bash_profile" "$HOME/.bash_login"; do
+    if [ -r "$f" ]; then
+      login_file="$f"
+      break
+    fi
+  done
+  add_path_line "$login_file"
+
+  user_shell="${SHELL:-}"
+  user_shell="${user_shell##*/}"
+  if [ "$user_shell" = "bash" ] || [ -e "$HOME/.bashrc" ]; then
+    add_path_line "$HOME/.bashrc"
+  fi
+  zsh_dir="${ZDOTDIR:-$HOME}"
+  if [ "$user_shell" = "zsh" ] || [ -e "$zsh_dir/.zshrc" ] || [ -e "$zsh_dir/.zprofile" ]; then
+    add_path_line "$zsh_dir/.zprofile"
+    add_path_line "$zsh_dir/.zshrc"
+  fi
+  case "$user_shell" in
+    ""|sh|bash|dash|zsh) ;;
+    *)
+      PATH_SAVED=0
+      echo "-> Hinweis: $user_shell liest diese Dateien nicht, PATH dort selbst setzen: $BIN_DIR"
+      ;;
+  esac
+}
+
+BIN_DIR="$(CDPATH='' cd -- "$INSTALL_DIR" && pwd)"
+PATH_EXPORT=""
+PATH_SAVED=1
+case ":$PATH:" in
+  *":$BIN_DIR:"*|*":$BIN_DIR/:"*) ;;
+  *)
+    case "$BIN_DIR" in
+      *:*|*"
+"*)
+        echo "-> Hinweis: $BIN_DIR passt wegen Doppelpunkt oder Zeilenumbruch nicht in den PATH" >&2
+        ;;
+      *)
+        BIN_DIR_Q="'$(printf '%%s' "$BIN_DIR" | sed "s/'/'\\\\''/g")'"
+        PATH_EXPORT="export PATH=$BIN_DIR_Q:\"\$PATH\""
+        PATH_LINE="case \":\$PATH:\" in *:$BIN_DIR_Q:*) ;; *) $PATH_EXPORT ;; esac"
+        setup_path
+        ;;
+    esac
+    ;;
+esac
 
 systemd_user() {
   systemctl --user "$@" 2>/dev/null
@@ -443,9 +506,20 @@ fi
 
 echo ""
 echo "Fertig. Naechste Schritte:"
-echo "  1. Im Portal: $PORTAL_URL -> Geraete -> Config kopieren"
-echo "  2. Nach ~/.config/ssh-sync/config.json"
-echo "  3. $BIN_NAME unlock && systemctl --user start ssh-sync   # Linux mit systemd"
+if [ -n "$PATH_EXPORT" ]; then
+  if [ "$PATH_SAVED" = "1" ]; then
+    echo "  0. Neues Terminal oeffnen, erst dort ist $BIN_NAME im PATH. Oder hier eingeben:"
+  else
+    echo "  0. PATH nicht vollstaendig eingetragen (siehe Hinweis oben). Fuer dieses Terminal (sh, bash, zsh):"
+  fi
+  printf '     %%s\n' "$PATH_EXPORT"
+fi
+echo "  1. Im Portal: $PORTAL_URL -> Geraete -> + Geraet -> Config kopieren"
+echo "  2. Config einfuegen und Agent starten:"
+echo "     mkdir -p ~/.config/ssh-sync"
+echo "     nano ~/.config/ssh-sync/config.json"
+echo "     $BIN_NAME unlock"
+echo "     systemctl --user enable --now ssh-sync   # Linux mit systemd"
 echo ""
 echo "Updates: $BIN_NAME update   (Client prueft Sigstore-Manifest)"
 `, base, base, defaultReleaseBase,

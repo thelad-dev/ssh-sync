@@ -69,7 +69,7 @@ curl -fsSL "https://<portal-url>/install/linux.sh" -o install-linux.sh
 sh install-linux.sh
 ```
 
-Das Skript laedt vom GitHub-Release, prueft mit `cosign verify-blob` (PATH oder Bootstrap) und vergleicht die Binary-SHA-256 mit dem signierten Manifest.
+Das Skript laedt vom GitHub-Release, prueft mit `cosign verify-blob` (PATH oder Bootstrap) und vergleicht die Binary-SHA-256 mit dem signierten Manifest. Fehlt der Zielordner im PATH, traegt es ihn in die Startdateien von bash und zsh ein; danach ein neues Terminal oeffnen.
 
 Manuelle Pruefung:
 
