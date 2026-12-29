@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
+	"github.com/thelad-dev/ssh-sync/internal/privfile"
 	"github.com/thelad-dev/ssh-sync/internal/releaseverify"
 )
 
@@ -68,7 +70,27 @@ func migrateLegacyConfig(home, newPath string) error {
 	return nil
 }
 
+// restrictPermissions nimmt Gruppe und anderen den Zugriff auf die Config, weil
+// sie das Geräte-Token enthält. Ein Link wird verfolgt, es zählt die Zieldatei.
+// Ein Fehler wird nur gemeldet, der Agent arbeitet weiter.
+//
+// Windows bleibt aus: Der Dienst darf dort unter einem anderen Konto laufen als
+// der Profilinhaber und verlöre sonst den Zugriff.
+func restrictPermissions(path string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 == 0 {
+		return
+	}
+	if err := privfile.Restrict(path); err != nil {
+		fmt.Fprintf(os.Stderr, "WARNUNG: Rechte der Config nicht eingeschränkt, andere Benutzer können das Geräte-Token womöglich lesen: %v\n", err)
+	}
+}
+
 func Load(path string) (*Config, error) {
+	restrictPermissions(path)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -90,6 +112,8 @@ func Save(path string, cfg *Config) error {
 	if err != nil {
 		return err
 	}
+	// Vor dem Schreiben: WriteFile setzt den Modus nur bei neuen Dateien.
+	restrictPermissions(path)
 	return os.WriteFile(path, data, 0o600)
 }
 
